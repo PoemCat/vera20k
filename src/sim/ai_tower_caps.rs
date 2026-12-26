@@ -384,6 +384,9 @@ pub struct Towers {
     pub anti_air: usize,
     /// Its power-hungry defenses ([`Tower::Powered`]).
     pub powered: usize,
+    /// Use a separate Grand Cannon allowance for adaptive France.
+    pub french: bool,
+    pub cannons: usize,
     /// Its other defenses, and those that hit aircraft and the ground.
     pub other: usize,
     pub air: AirThreat,
@@ -429,6 +432,7 @@ impl Towers {
             ..Self::default()
         };
         for building in &own {
+            if building.ty.id.eq_ignore_ascii_case("GTGCAN"){towers.cannons+=1;}
             towers.spare_power += i64::from(building.ty.power);
             match tower(rules, building.ty) {
                 Some(Tower::Powered) => towers.powered += 1,
@@ -456,6 +460,19 @@ impl Towers {
     ) -> Self {
         let commander: Option<&CommanderState> =
             houses.get(&owner).and_then(|house| house.vera_commander());
+        Self::with_commander(entities, interner, houses, rules, owner, frame, commander)
+    }
+
+    /// During a think the current survey belongs to the commander job.
+    pub fn with_commander(
+        entities: &EntityStore,
+        interner: &StringInterner,
+        houses: &Houses,
+        rules: &RuleSet,
+        owner: InternedId,
+        frame: u32,
+        commander: Option<&CommanderState>,
+    ) -> Self {
         let mut result = Self::of(
             entities,
             interner,
@@ -468,6 +485,27 @@ impl Towers {
             houses.get(&owner).and_then(|h| h.ai_rules(rules).vera_brain_tuning())
                 .is_some_and(|t| t.next_gen),
         );
+        result.french=houses.get(&owner).is_some_and(|h|
+            h.ai_rules(rules).vera_brain_tuning().is_some_and(|t|t.next_gen)
+            && interner.resolve(h.country().unwrap_or_else(||h.house_type_id())).eq_ignore_ascii_case("French"));
+        // Count damage to French power plants when the normal defense
+        // planner checks the reserve for an additional cannon.
+        if result.french {
+            for &id in entities.owned_ids(owner, EntityCategory::Structure) {
+                let Some((entity, status)) = entities.get_with_status(id) else { continue };
+                if !status.is_object_alive() || status.in_limbo() {
+                    continue;
+                }
+                let Some(plant) = interner.object_type(entity.type_ref(), rules) else { continue };
+                if plant.power > 0 && plant.strength > 0
+                    && let Some(health) = entities.health(id)
+                {
+                    let missing = plant.strength.saturating_sub(health.current()).clamp(0, plant.strength);
+                    result.spare_power -= (i64::from(plant.power) * i64::from(missing)
+                        + i64::from(plant.strength) - 1) / i64::from(plant.strength);
+                }
+            }
+        }
         if let Some(brain) = commander
             && houses.get(&owner).and_then(|h| h.ai_rules(rules).vera_brain_tuning())
                 .is_some_and(|t| t.next_gen)
@@ -526,6 +564,10 @@ impl Towers {
     pub fn allows(&self, rules: &RuleSet, ty: &ObjectType) -> bool {
         let room = match tower(rules, ty) {
             None => return true,
+            Some(Tower::Powered) if self.french && ty.id.eq_ignore_ascii_case("GTGCAN") =>
+                self.cannons < self.powered_cap().max(2) && self.powered < POWERED_MOST
+                && self.spare_power+i64::from(ty.power)>=100
+                && ground_reach(rules,ty).is_none_or(|range|range>=self.incoming_range),
             Some(Tower::Powered) => self.powered < self.powered_cap()
                 && ground_reach(rules, ty).is_none_or(|range| range >= self.incoming_range),
             Some(Tower::AntiAir { ground }) => {
