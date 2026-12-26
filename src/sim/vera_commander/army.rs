@@ -1396,8 +1396,11 @@ pub(crate) fn think_keeping(
     if tuning.next_gen && state.mode != Mode::Retreat {
         sniper::kite(sim, view, profiles, state, orders);
     }
+    if tuning.next_gen && tuning.kite_air {
+        kite::evade_naval_aa(sim, view, profiles, state, orders);
+    }
     if tuning.kite_air {
-        kite::kite_air(sim, view, profiles, state, orders, log);
+        kite::kite_air(sim, tuning.next_gen, view, profiles, state, orders, log);
     }
     tactics::manage_siege_choppers(sim, view, profiles, tuning, state, orders, log);
     // The enemy fire its units go around (`Routes=`).
