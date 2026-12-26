@@ -531,6 +531,30 @@ fn failed_wol_guest_admission_returns_none_and_rejects_roster_without_setup() {
 }
 
 #[test]
+fn a_refused_locale_command_can_retry_before_an_older_reply_arrives() {
+    let mut visit = WolVisit::open(false);
+    visit.api = true;
+    for (id, name) in [(40, "First"), (41, "Second")] {
+        visit.queue_locale(name);
+        visit.flush_locale_queue();
+        visit.bind_locale_request(&[name.into()], id);
+    }
+    visit.requests.clear();
+    visit.refuse_locale_request(41);
+    visit.queue_locale("FIRST");
+    visit.queue_locale("SECOND");
+    visit.flush_locale_queue();
+    assert_eq!(
+        visit.requests,
+        vec![WolServiceRequest::RequestLocales { names: vec!["SECOND".into()] }]
+    );
+    visit.bind_locale_request(&["SECOND".into()], 42);
+    visit.finish_locale_batch();
+    visit.refuse_locale_request(41);
+    assert_eq!(visit.locale_in_flight_batches.front().unwrap().0, Some(42));
+}
+
+#[test]
 fn a_profile_reply_does_not_release_an_unrelated_lobby_locale_request() {
     let mut visit = WolVisit::open(false);
     visit.api = true;

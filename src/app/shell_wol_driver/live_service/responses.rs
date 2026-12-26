@@ -413,6 +413,13 @@ fn offline(
     vec![Effect::Wol(WolServiceEvent::NetStatus(NET_STATUS_LOST))]
 }
 
+fn refused_locale(response: &http::Response) -> Option<u64> {
+    match response {
+        http::Response::CommandFailed { operation: "locales", id, .. } => Some(*id),
+        _ => None,
+    }
+}
+
 /// The room's, the lobby's and the start's answers.
 fn room(
     frontend: &mut FrontendState,
@@ -425,6 +432,12 @@ fn room(
     service: &mut LiveService,
     response: http::Response,
 ) -> Vec<Effect> {
+    if let Some(id) = refused_locale(&response) {
+        if let Some(visit) = frontend.wol.as_mut() {
+            visit.refuse_locale_request(id);
+        }
+        return Vec::new();
+    }
     match response {
         http::Response::StartRejected { id, retryable } => {
             if !service
@@ -922,6 +935,17 @@ fn watch_chat_failure_notice(failure: http::CommandFailure) -> Option<&'static s
 #[cfg(all(test, tests_app))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_refusals_preserve_the_failed_command_id() {
+        let failure = |operation| http::Response::CommandFailed {
+            operation,
+            id: 42,
+            failure: http::CommandFailure::Retryable,
+        };
+        assert_eq!(refused_locale(&failure("locales")), Some(42));
+        assert_eq!(refused_locale(&failure("set_locale")), None);
+    }
 
     #[test]
     fn room_publication_refusals_keep_supported_rules_and_ignore_outdated_replies() {

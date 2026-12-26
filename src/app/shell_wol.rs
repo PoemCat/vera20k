@@ -443,7 +443,7 @@ pub struct WolVisit {
     /// `0x007A6495`) and FIFO in-flight batches (ASCII-lowered names) so a
     /// partial server reply still releases every name in its batch.
     locale_queue: std::collections::VecDeque<String>,
-    locale_in_flight_batches: std::collections::VecDeque<Vec<String>>,
+    locale_in_flight_batches: std::collections::VecDeque<(Option<u64>, Vec<String>)>,
     /// The custom lobby runner; kept hidden while C2/C9 run over it.
     lobby: Option<Box<lobby::WolLobby>>,
     /// A chat lobby was joined earlier in this visit: the picker passes
@@ -552,7 +552,7 @@ impl WolVisit {
             || self
                 .locale_in_flight_batches
                 .iter()
-                .any(|batch| batch.iter().any(|pending| pending == &key))
+                .any(|(_, batch)| batch.iter().any(|pending| pending == &key))
             || self
                 .locale_queue
                 .iter()
@@ -578,8 +578,23 @@ impl WolVisit {
     /// Track every request, including forced refreshes of already known names.
     fn request_locales(&mut self, names: Vec<String>) {
         self.locale_in_flight_batches
-            .push_back(names.iter().map(|name| name.to_ascii_lowercase()).collect());
+            .push_back((None, names.iter().map(|name| name.to_ascii_lowercase()).collect()));
         self.requests.push(WolServiceRequest::RequestLocales { names });
+    }
+
+    /// Successful replies arrive as ordered events. An HTTP failure can
+    /// overtake events, so associate it with the exact outgoing batch.
+    pub fn bind_locale_request(&mut self, names: &[String], id: u64) {
+        if let Some((pending, _)) = self.locale_in_flight_batches.iter_mut().find(|(id, batch)| {
+            id.is_none() && batch.len() == names.len()
+                && batch.iter().zip(names).all(|(a, b)| a.eq_ignore_ascii_case(b))
+        }) {
+            *pending = Some(id);
+        }
+    }
+
+    pub fn refuse_locale_request(&mut self, id: u64) {
+        self.locale_in_flight_batches.retain(|(pending, _)| *pending != Some(id));
     }
 
     /// Clears queued and in-flight locale requests on reset, disconnect, or logout.
