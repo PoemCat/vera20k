@@ -522,25 +522,32 @@ impl WeaponOffsets {
         is_deployed: bool,
         is_prone: bool,
     ) -> Option<Flh> {
-        if let Some(inf) = self.infantry_phobos_flh.as_deref() {
-            if is_deployed {
-                return lookup_burst_flh(
+        // Phobos `ParseBurstFLHs` gives every infantry non-empty posture
+        // vectors, so deployed or prone infantry selects its posture vector
+        // even before any posture key is authored. A missing entry answers
+        // `None` for the caller's simple or weapon FLH fallback; it never
+        // falls back to the standing `Burst.FLH` table.
+        if is_deployed {
+            return self.infantry_phobos_flh.as_deref().and_then(|inf| {
+                lookup_burst_flh(
                     &inf.deployed_burst_flhs,
                     &inf.elite_deployed_burst_flhs,
                     weapon_index,
                     use_elite,
                     burst_index,
-                );
-            }
-            if is_prone {
-                return lookup_burst_flh(
+                )
+            });
+        }
+        if is_prone {
+            return self.infantry_phobos_flh.as_deref().and_then(|inf| {
+                lookup_burst_flh(
                     &inf.prone_burst_flhs,
                     &inf.elite_prone_burst_flhs,
                     weapon_index,
                     use_elite,
                     burst_index,
-                );
-            }
+                )
+            });
         }
         self.burst_flh(weapon_index, use_elite, burst_index)
     }
@@ -1455,5 +1462,39 @@ mod tests {
             Some(Flh::from([200, 0, 15]))
         );
         assert_eq!(b.infantry_burst_flh(0, false, 0, true, true), None);
+    }
+
+    #[test]
+    fn phobos_infantry_posture_without_posture_keys_never_uses_standing_burst_table() {
+        let rules_ini = IniFile::from_str(
+            "[InfantryTypes]\n0=GI\n[WeaponTypes]\n0=W1\n[GI]\nImage=GIART\nPrimary=W1\n",
+        );
+        let art_ini = IniFile::from_str(
+            "[GIART]\n\
+             PrimaryFireFLH=10,20,30\n\
+             PrimaryFireFLH.Burst0=100,10,50\n",
+        );
+        let processed = RulesLayerStack::new(rules_ini)
+            .with_phobos_setting(crate::util::extension_setting::ExtensionSetting::On)
+            .process_with_fixed_art(&art_ini)
+            .unwrap();
+        let gi = offsets(&processed, "GI");
+        assert!(
+            gi.infantry_phobos_flh().is_none(),
+            "no posture key is authored"
+        );
+        assert_eq!(
+            gi.infantry_burst_flh(0, false, 0, false, false),
+            Some(Flh::from([100, 10, 50])),
+            "standing infantry still uses the ordinary Burst.FLH table"
+        );
+        // Deployed and prone infantry select their empty posture vectors and
+        // fall through to simple/weapon FLH, never to standing Burst0.
+        assert_eq!(gi.infantry_burst_flh(0, false, 0, true, false), None);
+        assert_eq!(gi.infantry_burst_flh(0, false, 0, false, true), None);
+        assert_eq!(gi.infantry_burst_flh(0, true, 0, true, false), None);
+        assert_eq!(gi.infantry_burst_flh(0, true, 0, false, true), None);
+        assert_eq!(gi.infantry_simple_flh(0, true, false), None);
+        assert_eq!(gi.infantry_simple_flh(0, false, true), None);
     }
 }

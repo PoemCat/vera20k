@@ -422,3 +422,99 @@ fn infantry_prone_and_deployed_flh_and_burst_flh_override_fire_coordinate() {
         "explicit DeployedSecondaryFireFLH.Burst0/Burst1 must not laterally mirror"
     );
 }
+
+#[test]
+fn prone_and_deployed_infantry_without_posture_keys_skip_standing_burst_flh() {
+    let rules_ini = "[General]\nName=Test\n\
+         [Countries]\n0=Americans\n\
+         [InfantryTypes]\n0=GI\n\
+         [Projectiles]\n0=P1\n\
+         [P1]\nInviso=yes\n\
+         [Warheads]\n0=WH1\n\
+         [WH1]\nVerses=100%,100%,100%,100%,100%,100%,100%,100%,100%,100%,100%\n\
+         [WeaponTypes]\n0=W1\n\
+         [W1]\nDamage=15\nRange=5\nROF=20\nSpeed=100\nBurst=2\nProjectile=P1\nWarhead=WH1\n\
+         [GI]\nOwner=Americans\nImage=GIART\nStrength=125\nArmor=none\nSpeed=4\nSight=5\n\
+         Deployer=yes\nPrimary=W1\n";
+    let art_ini = IniFile::from_str(
+        "[GIART]\n\
+         PrimaryFireFLH=100,40,80\n\
+         PrimaryFireFLH.Burst0=100,40,500\n\
+         PrimaryFireFLH.Burst1=100,40,500\n",
+    );
+    let rules = RuleSet::from_ini_with_fixed_art_for_test(
+        &crate::sim::arena_fixture::clear_ground_ini(rules_ini),
+        &art_ini,
+    )
+    .expect("rules");
+    assert!(rules.phobos(), "standing Burst.FLH keys must enable Phobos");
+
+    let mut sim = crate::sim::arena_fixture::rival_arena(&rules, 0x3568);
+    intern_rule_type_ids(&mut sim.interner, &rules);
+    sim.resolve_type_handles(&rules);
+    let gi = sim
+        .spawn_object("GI", "Americans", 20, 20, 0, &rules)
+        .expect("GI");
+    let obj = rules.object("GI").unwrap();
+    assert!(obj.infantry_phobos_flh().is_none());
+
+    let eval = |sim: &Simulation, burst_index: i32| {
+        let entity = sim.entities().get(gi).unwrap();
+        let core = sim.entities().core_of(gi).unwrap();
+        let source = FireSource::of_entity(entity, core.body_facing(), None);
+        fire_coordinate(
+            sim.entities(),
+            &sim.interner,
+            &sim.terrain_objects,
+            sim.map.resolved_terrain.as_ref(),
+            sim.session.binary_frame(),
+            &rules,
+            &source,
+            obj,
+            0,
+            burst_index,
+            Flh::default(),
+        )
+        .coord
+    };
+
+    let standing = eval(&sim, 0);
+    sim.substrate
+        .entities
+        .get_mut(gi)
+        .unwrap()
+        .infantry
+        .as_mut()
+        .unwrap()
+        .set_is_prone_for_test(true);
+    let prone_b0 = eval(&sim, 0);
+    let prone_b1 = eval(&sim, 1);
+    assert_eq!(
+        standing.z - prone_b0.z,
+        420,
+        "prone infantry without posture keys must use the weapon FLH, not standing Burst0"
+    );
+    assert_ne!(
+        prone_b0, prone_b1,
+        "fallback weapon FLH still mirrors lateral offset on odd burst"
+    );
+
+    sim.substrate
+        .entities
+        .get_mut(gi)
+        .unwrap()
+        .mission_leaf
+        .set_infantry_doing_verified(28)
+        .unwrap();
+    let deployed_b0 = eval(&sim, 0);
+    let deployed_b1 = eval(&sim, 1);
+    assert_eq!(
+        standing.z - deployed_b0.z,
+        420,
+        "deployed infantry without posture keys must use the weapon FLH, not standing Burst0"
+    );
+    assert_ne!(
+        deployed_b0, deployed_b1,
+        "fallback weapon FLH still mirrors lateral offset on odd burst"
+    );
+}

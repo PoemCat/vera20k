@@ -9,8 +9,11 @@ lang: en
 This Phobos extension is in every build and switches on from the game's data
 through the Phobos switch. It lets an InfantryType's ART section give a prone
 or deployed infantryman its own firing offset (FLH) and per-burst offsets.
-With retail rules, where these keys are unset, infantry keeps the stock
-weapon FLH and burst tables.
+With retail data, where these keys are unset, standing infantry keeps the
+stock weapon FLH and burst tables. A deployed or prone infantryman still
+bypasses the standing `Burst.FLH` table while Phobos is on: Phobos always
+selects the (possibly empty) posture burst table first, then falls through
+to the posture simple FLH or the stock weapon FLH.
 
 ```ini
 [INFANTRYART]                         ; InfantryType Image section (ART)

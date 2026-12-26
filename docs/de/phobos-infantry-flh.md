@@ -6,7 +6,7 @@ lang: de
 
 # Phobos Schuss-FLH für kauernde/eingesetzte Infanterie
 
-Diese Phobos-Erweiterung ist in jedem Build enthalten und wird aus den Spieldaten über den Phobos-Schalter aktiviert. Sie erlaubt dem ART-Abschnitt eines InfantryType, einer kauernden oder eingesetzten Infanterie einen eigenen Schuss-Offset (FLH) und Offsets pro Burst zu geben. Mit Retail-Regeln, in denen diese Schlüssel ungesetzt sind, behält die Infanterie den originalen Waffen-FLH und die Burst-Tabellen.
+Diese Phobos-Erweiterung ist in jedem Build enthalten und wird aus den Spieldaten über den Phobos-Schalter aktiviert. Sie erlaubt dem ART-Abschnitt eines InfantryType, einer kauernden oder eingesetzten Infanterie einen eigenen Schuss-Offset (FLH) und Offsets pro Burst zu geben. Mit Retail-Daten, in denen diese Schlüssel ungesetzt sind, behält stehende Infanterie den originalen Waffen-FLH und die Burst-Tabellen. Kauernde oder eingesetzte Infanterie umgeht bei aktivem Phobos jedoch weiterhin die stehende `Burst.FLH`-Tabelle: Phobos wählt stets zuerst die (möglicherweise leere) Haltungs-Burst-Tabelle und fällt dann auf den einfachen Haltungs-FLH oder den originalen Waffen-FLH zurück.
 
 ```ini
 [INFANTRYART]                         ; Image-Abschnitt des InfantryType (ART)

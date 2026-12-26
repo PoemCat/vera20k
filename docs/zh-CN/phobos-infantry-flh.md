@@ -6,7 +6,7 @@ lang: zh-CN
 
 # Phobos 步兵趴下/部署开火 FLH
 
-这个 Phobos 扩展包含在每个构建中，并由游戏数据通过 Phobos 开关启用。它允许 InfantryType 的 ART 区段为趴下或部署状态的步兵单独指定开火偏移（FLH）以及每发连射的偏移。使用原版规则、这些键均未设置时，步兵保持原版武器 FLH 和连射表。
+这个 Phobos 扩展包含在每个构建中，并由游戏数据通过 Phobos 开关启用。它允许 InfantryType 的 ART 区段为趴下或部署状态的步兵单独指定开火偏移（FLH）以及每发连射的偏移。使用原版数据、这些键均未设置时，站立步兵保持原版武器 FLH 和连射表。启用 Phobos 时，部署或趴下的步兵仍会绕过站立 `Burst.FLH` 表：Phobos 总是先选择（可能为空的）姿态连射表，再回退到姿态简单 FLH 或原版武器 FLH。
 
 ```ini
 [INFANTRYART]                         ; InfantryType 的 Image 区段（ART）

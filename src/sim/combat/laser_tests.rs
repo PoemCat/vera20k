@@ -131,9 +131,14 @@ fn fixture_rules(input: &Value) -> RuleSet {
     ));
     let [forward, lateral, height] = values_or(&input["unit_flh"], [0; 3]);
     let inf_art = if input["infantry_prone_flh"].as_bool().unwrap_or(false) {
-        "[INF]\nPrimaryFireFLH=0,0,11\nPronePrimaryFireFLH=0,0,77\n"
+        "[INF]\nPrimaryFireFLH=0,0,11\nPronePrimaryFireFLH=0,0,77\n".to_owned()
+    } else if input["infantry_standing_burst_only"]
+        .as_bool()
+        .unwrap_or(false)
+    {
+        "[INF]\nPrimaryFireFLH=0,0,11\nPrimaryFireFLH.Burst0=0,0,55\n".to_owned()
     } else {
-        ""
+        String::new()
     };
     let art_ini = IniFile::from_str(&format!(
         "[GAPRIS]\nFoundation=1x1\nPrimaryFirePixelOffset=0,-4\n\
@@ -597,6 +602,57 @@ fn phobos_laser_follow_ignores_infantry_simple_prone_flh() {
         follow.local_flh,
         crate::rules::flh::Flh::from([0, 0, 11]),
         "LaserRT local FLH consults GetBurstFLH then the weapon FLH, not GetSimpleFLH"
+    );
+}
+
+#[test]
+fn phobos_laser_follow_prone_without_posture_keys_ignores_standing_burst_flh() {
+    let rules = fixture_rules(&json!({
+        "phobos": true,
+        "laser_position_update": "all",
+        "infantry_standing_burst_only": true,
+    }));
+    let mut sim = Simulation::new();
+    sim.session.set_binary_frame_for_test(200);
+    place(&mut sim, 2, "TARGET", EntityCategory::Unit, [640, 640, 0]);
+    let mut infantry = GameEntity::test_default_of_category(
+        1,
+        "INF",
+        "Americans",
+        12,
+        12,
+        EntityCategory::Infantry,
+    );
+    infantry.set_type_ref_for_test(sim.intern("INF"));
+    infantry.set_owner_for_test(sim.intern("Americans"));
+    infantry
+        .infantry
+        .as_mut()
+        .expect("infantry state")
+        .set_is_prone_for_test(true);
+    sim.substrate.entities.insert(infantry);
+
+    let birth = *laser::create(
+        &sim.substrate.entities,
+        &sim.interner,
+        &sim.terrain_objects,
+        &sim.session,
+        &mut sim.lifecycle_outputs,
+        sim.map.resolved_terrain.as_ref(),
+        &sim.map.shared_cell_dummy,
+        &rules,
+        1,
+        crate::sim::projectile::ProjectileTarget::Entity(2),
+        0,
+        rules.weapon("LaserProbe").unwrap(),
+        None,
+    )
+    .unwrap();
+    let follow = birth.follow.expect("LaserPositionUpdate=all tracks firer");
+    assert_eq!(
+        follow.local_flh,
+        crate::rules::flh::Flh::from([0, 0, 11]),
+        "prone infantry without posture keys skips the standing Burst.FLH table"
     );
 }
 
