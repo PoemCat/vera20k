@@ -534,9 +534,7 @@ pub fn fire_coordinate(
         let flh = burst_override
             .or_else(|| {
                 (rules.phobos() && snap.category == EntityCategory::Infantry)
-                    .then(|| {
-                        obj.infantry_simple_flh(weapon_index, use_elite, is_deployed, is_prone)
-                    })
+                    .then(|| obj.infantry_simple_flh(weapon_index, is_deployed, is_prone))
                     .flatten()
             })
             .unwrap_or_else(|| record.map_or_else(Flh::default, |record| record.flh));

@@ -1271,7 +1271,7 @@ const HISTORY: &[Writer] = &[
     // Phobos InfantryTypeExt prone/deployed simple and per-burst firing FLH
     // overrides. Older saves had none.
     Writer {
-        layout: 0x9F11_CA3A,
+        layout: 0x8C50_A6B2,
         after: &[0x8FD1_415D],
         adds: &[Fields("WeaponOffsets", &["infantry_phobos_flh"])],
     },

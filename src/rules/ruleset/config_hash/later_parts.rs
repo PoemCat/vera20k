@@ -89,16 +89,12 @@ pub(in crate::rules) const LATER_PARTS: &[DigestPart] = &[
     },
     DigestPart {
         tag: "phobos-infantry-flh-v1",
-        under: 0x9F11_CA3A,
+        under: 0x8C50_A6B2,
         keys: &[
             "PronePrimaryFireFLH",
             "ProneSecondaryFireFLH",
-            "ElitePronePrimaryFireFLH",
-            "EliteProneSecondaryFireFLH",
             "DeployedPrimaryFireFLH",
             "DeployedSecondaryFireFLH",
-            "EliteDeployedPrimaryFireFLH",
-            "EliteDeployedSecondaryFireFLH",
         ],
         fold: fold_phobos_infantry_flh,
     },

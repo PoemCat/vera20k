@@ -243,22 +243,13 @@ fn laser_follow(
             local_flh = (rules.phobos() && weapon_index >= 0)
                 .then(|| {
                     if is_infantry {
-                        object
-                            .infantry_burst_flh(
-                                weapon_index,
-                                use_elite,
-                                frozen_burst_index,
-                                is_deployed,
-                                is_prone,
-                            )
-                            .or_else(|| {
-                                object.infantry_simple_flh(
-                                    weapon_index,
-                                    use_elite,
-                                    is_deployed,
-                                    is_prone,
-                                )
-                            })
+                        object.infantry_burst_flh(
+                            weapon_index,
+                            use_elite,
+                            frozen_burst_index,
+                            is_deployed,
+                            is_prone,
+                        )
                     } else {
                         object.burst_flh(weapon_index, use_elite, frozen_burst_index)
                     }
