@@ -401,6 +401,47 @@ impl ObjectType {
         self.weapon_offsets.burst_flh_entries()
     }
 
+    /// Authored Phobos `InfantryTypeExt` prone/deployed FLH table, if any key
+    /// is set, for the simulation config digest.
+    #[inline]
+    pub fn infantry_phobos_flh(&self) -> Option<&crate::rules::weapon_offsets::InfantryPhobosFlh> {
+        self.weapon_offsets.infantry_phobos_flh()
+    }
+
+    /// Phobos `TechnoExt::GetBurstFLH` for infantry: prefers deployed then
+    /// prone burst FLH tables when non-empty, else ordinary `Burst.FLH`.
+    #[inline]
+    pub fn infantry_burst_flh(
+        &self,
+        weapon_index: i32,
+        use_elite: bool,
+        burst_index: i32,
+        is_deployed: bool,
+        is_prone: bool,
+    ) -> Option<crate::rules::flh::Flh> {
+        self.weapon_offsets.infantry_burst_flh(
+            weapon_index,
+            use_elite,
+            burst_index,
+            is_deployed,
+            is_prone,
+        )
+    }
+
+    /// Phobos `TechnoExt::GetSimpleFLH` for infantry: resolves deployed then
+    /// prone simple firing FLH overrides.
+    #[inline]
+    pub fn infantry_simple_flh(
+        &self,
+        weapon_index: i32,
+        use_elite: bool,
+        is_deployed: bool,
+        is_prone: bool,
+    ) -> Option<crate::rules::flh::Flh> {
+        self.weapon_offsets
+            .infantry_simple_flh(weapon_index, use_elite, is_deployed, is_prone)
+    }
+
     /// Phobos ART `AlternateFLH.OnTurret=` (`Ext/TechnoType/Body.cpp:1365`);
     /// `None` asks the `[General]` fallback.
     pub fn alternate_flh_on_turret(&self) -> Option<bool> {

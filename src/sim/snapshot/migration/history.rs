@@ -1268,6 +1268,13 @@ const HISTORY: &[Writer] = &[
             Fields("WeaponOffsets", &["burst_flhs", "elite_burst_flhs"]),
         ],
     },
+    // Phobos InfantryTypeExt prone/deployed simple and per-burst firing FLH
+    // overrides. Older saves had none.
+    Writer {
+        layout: 0x9F11_CA3A,
+        after: &[0x8FD1_415D],
+        adds: &[Fields("WeaponOffsets", &["infantry_phobos_flh"])],
+    },
 ];
 
 /// The layout this build writes, which every conversion targets.

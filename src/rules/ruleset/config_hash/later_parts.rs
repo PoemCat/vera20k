@@ -87,6 +87,21 @@ pub(in crate::rules) const LATER_PARTS: &[DigestPart] = &[
         ],
         fold: fold_phobos_multi_weapon,
     },
+    DigestPart {
+        tag: "phobos-infantry-flh-v1",
+        under: 0x9F11_CA3A,
+        keys: &[
+            "PronePrimaryFireFLH",
+            "ProneSecondaryFireFLH",
+            "ElitePronePrimaryFireFLH",
+            "EliteProneSecondaryFireFLH",
+            "DeployedPrimaryFireFLH",
+            "DeployedSecondaryFireFLH",
+            "EliteDeployedPrimaryFireFLH",
+            "EliteDeployedSecondaryFireFLH",
+        ],
+        fold: fold_phobos_infantry_flh,
+    },
 ];
 
 /// How many hits one radiation site may land on a building in one pass: the
@@ -147,6 +162,23 @@ fn fold_phobos_multi_weapon(rules: &RuleSet, hasher: &mut PartHasher<'_>) {
                 base_burst,
                 elite_burst,
             ));
+        }
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    if !entries.is_empty() {
+        entries.hash(hasher);
+    }
+}
+
+/// Phobos `InfantryTypeExt` prone/deployed simple and per-burst FLH overrides.
+fn fold_phobos_infantry_flh(rules: &RuleSet, hasher: &mut PartHasher<'_>) {
+    if !rules.phobos() {
+        return;
+    }
+    let mut entries = Vec::new();
+    for object in &rules.object_list {
+        if let Some(flh) = object.infantry_phobos_flh() {
+            entries.push((object.id.to_ascii_uppercase(), flh));
         }
     }
     entries.sort_by(|a, b| a.0.cmp(&b.0));

@@ -512,12 +512,33 @@ pub fn fire_coordinate(
         // keeps turret space for a building or a `Turret=yes` mobile type and
         // uses hull space for a turretless one; stock keeps its old transform.
         let use_elite = snap.veterancy >= crate::sim::combat::veterancy::RANK_ELITE_U16;
+        let (is_deployed, is_prone) = if snap.category == EntityCategory::Infantry {
+            entities.get(snap.stable_id).map_or((false, false), |e| {
+                (
+                    e.is_deployed(),
+                    e.infantry.as_ref().is_some_and(|inf| inf.is_prone()),
+                )
+            })
+        } else {
+            (false, false)
+        };
         let burst_override = if rules.phobos() {
-            obj.burst_flh(weapon_index, use_elite, burst_index)
+            if snap.category == EntityCategory::Infantry {
+                obj.infantry_burst_flh(weapon_index, use_elite, burst_index, is_deployed, is_prone)
+            } else {
+                obj.burst_flh(weapon_index, use_elite, burst_index)
+            }
         } else {
             None
         };
         let flh = burst_override
+            .or_else(|| {
+                (rules.phobos() && snap.category == EntityCategory::Infantry)
+                    .then(|| {
+                        obj.infantry_simple_flh(weapon_index, use_elite, is_deployed, is_prone)
+                    })
+                    .flatten()
+            })
             .unwrap_or_else(|| record.map_or_else(Flh::default, |record| record.flh));
         (
             flh,

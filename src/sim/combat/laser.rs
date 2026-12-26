@@ -236,8 +236,33 @@ fn laser_follow(
             // A world-space correction alone stops matching once the hull
             // or turret changes direction.
             let use_elite = source.veterancy.rank() >= super::veterancy::RANK_ELITE_U16;
+            let is_infantry = source.category() == EntityCategory::Infantry;
+            let is_deployed = is_infantry && source.is_deployed();
+            let is_prone =
+                is_infantry && source.infantry.as_ref().is_some_and(|inf| inf.is_prone());
             local_flh = (rules.phobos() && weapon_index >= 0)
-                .then(|| object.burst_flh(weapon_index, use_elite, frozen_burst_index))
+                .then(|| {
+                    if is_infantry {
+                        object
+                            .infantry_burst_flh(
+                                weapon_index,
+                                use_elite,
+                                frozen_burst_index,
+                                is_deployed,
+                                is_prone,
+                            )
+                            .or_else(|| {
+                                object.infantry_simple_flh(
+                                    weapon_index,
+                                    use_elite,
+                                    is_deployed,
+                                    is_prone,
+                                )
+                            })
+                    } else {
+                        object.burst_flh(weapon_index, use_elite, frozen_burst_index)
+                    }
+                })
                 .flatten()
                 .unwrap_or_else(|| {
                     super::combat_weapon::get_weapon_record(
