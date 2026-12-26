@@ -1177,6 +1177,7 @@ pub fn populate_special_houses(sim: &mut Simulation, house_roster: &HouseRoster,
         // defeat evaluation and out of the game-over alive scan. A map's own
         // `[Neutral]` rules can turn that off to make Neutral its enemy.
         house.resolve_multiplay_passive(rules, Some(country_name));
+        sim.interner.bind_house_passivity(house.name(), house.multiplay_passive());
         house.project_country_mults(rules, &sim.interner);
         sim.houses.register(house);
     }
@@ -1328,6 +1329,7 @@ pub fn populate_launch_houses(
             }
         }
         house.resolve_multiplay_passive(rules, Some(country_name));
+        sim.interner.bind_house_passivity(house.name(), house.multiplay_passive());
         house.project_country_mults(rules, &sim.interner);
         // Product extension: a computer house may carry a commander
         // personality, but only when something asked for one. The launch slot's

@@ -231,13 +231,13 @@ impl TargetFlight<'_> {
             return true;
         }
         match self {
-            Self::Live { entity, rules, interner, .. }
-            | Self::InQuery { entity, rules, interner, .. } => {
+            Self::Live { entity, interner, .. }
+            | Self::InQuery { entity, interner, .. } => {
                 if entity.owner() == owner {
                     return flags.contains(AffectedHouse::OWNER);
                 }
                 if flags.contains(AffectedHouse::NEUTRAL)
-                    && rules.country_multiplay_passive(interner.resolve(entity.owner()))
+                    && interner.house_is_passive(entity.owner())
                 {
                     return true;
                 }
@@ -2480,7 +2480,8 @@ mod tests {
         )).unwrap();
         let mut interner = StringInterner::default();
         let owner = interner.intern("Americans");
-        let passive = interner.intern("Neutral");
+        let passive = interner.intern("Civilians");
+        interner.bind_house_passivity(passive, rules.country_multiplay_passive("Neutral"));
         let mut unit = GameEntity::test_default(1, "MTNK", "Americans", 5, 5);
         let flight = |entity| TargetFlight::Live {
             entity,
