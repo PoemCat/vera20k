@@ -465,6 +465,31 @@ fn multiply_factor(lhs: NativeF32Bits, rhs: NativeF32Bits) -> NativeF32Bits {
     X87::store_f32_masked_chop(X87::mul(X87::load_f32(lhs), X87::load_f32(rhs)))
 }
 
+/// Narrow owner bundle shared by [`trigger_auto_base_building`] and
+/// [`initialize_house_base_from_build_const`].
+struct AutoBaseBuildingContext<'a> {
+    pub playfield_bounds: Option<crate::sim::cell_rect::PlayfieldBounds>,
+    pub playfield_size_height: Option<i32>,
+    pub substrate: &'a mut crate::sim::world::ObjectSubstrate,
+    pub interner: &'a crate::sim::intern::StringInterner,
+    pub type_tech_levels: &'a TypeTechLevels,
+    pub terrain_objects: &'a TerrainObjectStore,
+    pub session: &'a ScenarioSession,
+    pub object_placement_scope: &'a mut ObjectPlacementScope,
+    pub rng: &'a mut crate::sim::rng::SimRng,
+    pub fog: &'a mut FogState,
+    pub alliances: &'a mut HouseAlliances,
+    pub sounds: &'a mut FrameChannel<SimSoundEvent>,
+    pub projectiles: &'a ProjectileStore,
+    pub teams: &'a dyn TeamRoster,
+    pub houses: &'a mut Houses,
+    pub reveal_viewers: &'a mut RevealViewers,
+    pub map: &'a WorldMap,
+    pub dirty_cells: &'a mut DirtyCells,
+    pub power_states: &'a mut PowerStates,
+    pub triggers: &'a TriggerRuntime,
+}
+
 impl Simulation {
     /// [`trigger_auto_base_building`] for its trigger action,
     /// out of line: its owners would widen that recursive caller's frame,
@@ -479,26 +504,28 @@ impl Simulation {
         effects: &mut FrameEffects<'_>,
     ) -> bool {
         trigger_auto_base_building(
-            self.playfield_bounds(),
-            self.playfield_size_height(),
-            &mut self.substrate,
-            &self.interner,
-            &self.type_tech_levels,
-            &self.terrain_objects,
-            &self.session,
-            &mut self.object_placement_scope,
-            &mut self.scenario_rng,
-            &mut self.fog,
-            &mut self.house_alliances,
-            &mut self.sound_events,
-            &self.projectiles,
-            &*self.team_script_vm,
-            &mut self.houses,
-            &mut self.reveal_viewers,
-            &self.map,
-            &mut self.dirty_cells,
-            &mut self.power_states,
-            &self.trigger_runtime,
+            &mut AutoBaseBuildingContext {
+                playfield_bounds: self.playfield_bounds(),
+                playfield_size_height: self.playfield_size_height(),
+                substrate: &mut self.substrate,
+                interner: &self.interner,
+                type_tech_levels: &self.type_tech_levels,
+                terrain_objects: &self.terrain_objects,
+                session: &self.session,
+                object_placement_scope: &mut self.object_placement_scope,
+                rng: &mut self.scenario_rng,
+                fog: &mut self.fog,
+                alliances: &mut self.house_alliances,
+                sounds: &mut self.sound_events,
+                projectiles: &self.projectiles,
+                teams: &*self.team_script_vm,
+                houses: &mut self.houses,
+                reveal_viewers: &mut self.reveal_viewers,
+                map: &self.map,
+                dirty_cells: &mut self.dirty_cells,
+                power_states: &mut self.power_states,
+                triggers: &self.trigger_runtime,
+            },
             owner,
             value,
             rules,
@@ -512,72 +539,28 @@ impl Simulation {
 /// supplies its first raw Location, then an empty plan asks 0x0050C210 to
 /// choose again from the reverse general Building list. Those two orders
 /// can select different yards. Off changes only the existing +0x1F3 latch.
-pub(crate) fn trigger_auto_base_building(
-    playfield_bounds: Option<crate::sim::cell_rect::PlayfieldBounds>,
-    playfield_size_height: Option<i32>,
-    substrate: &mut crate::sim::world::ObjectSubstrate,
-    interner: &crate::sim::intern::StringInterner,
-    type_tech_levels: &TypeTechLevels,
-    terrain_objects: &TerrainObjectStore,
-    session: &ScenarioSession,
-    object_placement_scope: &mut ObjectPlacementScope,
-    rng: &mut crate::sim::rng::SimRng,
-    fog: &mut FogState,
-    alliances: &mut HouseAlliances,
-    sounds: &mut FrameChannel<SimSoundEvent>,
-    projectiles: &ProjectileStore,
-    teams: &dyn TeamRoster,
-    houses: &mut Houses,
-    reveal_viewers: &mut RevealViewers,
-    map: &WorldMap,
-    dirty_cells: &mut DirtyCells,
-    power_states: &mut PowerStates,
-    triggers: &TriggerRuntime,
+fn trigger_auto_base_building(
+    ctx: &mut AutoBaseBuildingContext<'_>,
     owner: InternedId,
     value: i32,
     rules: &RuleSet,
     registry: Option<&crate::rules::overlay_types::OverlayTypeRegistry>,
     effects: &mut FrameEffects<'_>,
 ) -> bool {
-    let Some(house) = houses.get_mut(&owner) else {
+    let Some(house) = ctx.houses.get_mut(&owner) else {
         return false;
     };
     if !house.set_auto_base_building_from_trigger(value) {
         return true;
     }
     let first = house.build_const_order().first().copied();
-    if let Some(cell) = first.and_then(|id| raw_building_base_cell(&substrate.entities, id)) {
-        let house = houses.get_mut(&owner).expect("retained owner");
+    if let Some(cell) = first.and_then(|id| raw_building_base_cell(&ctx.substrate.entities, id)) {
+        let house = ctx.houses.get_mut(&owner).expect("retained owner");
         house.set_base_center(cell);
         house.anchor_base_plan(cell);
     }
-    if houses[&owner].base_plan().nodes().is_empty() {
-        return initialize_house_base_from_build_const(
-            playfield_bounds,
-            playfield_size_height,
-            substrate,
-            interner,
-            type_tech_levels,
-            terrain_objects,
-            session,
-            object_placement_scope,
-            rng,
-            fog,
-            alliances,
-            sounds,
-            projectiles,
-            teams,
-            houses,
-            reveal_viewers,
-            map,
-            dirty_cells,
-            power_states,
-            triggers,
-            owner,
-            rules,
-            registry,
-            effects,
-        );
+    if ctx.houses[&owner].base_plan().nodes().is_empty() {
+        return initialize_house_base_from_build_const(ctx, owner, rules, registry, effects);
     }
     true
 }
@@ -587,70 +570,51 @@ pub(crate) fn trigger_auto_base_building(
 /// No Alive/Health gate belongs to this list read. TypeFacts retains the
 /// existing Rules BuildConst membership used by all lifecycle writers.
 fn initialize_house_base_from_build_const(
-    playfield_bounds: Option<crate::sim::cell_rect::PlayfieldBounds>,
-    playfield_size_height: Option<i32>,
-    substrate: &mut crate::sim::world::ObjectSubstrate,
-    interner: &crate::sim::intern::StringInterner,
-    type_tech_levels: &TypeTechLevels,
-    terrain_objects: &TerrainObjectStore,
-    session: &ScenarioSession,
-    object_placement_scope: &mut ObjectPlacementScope,
-    rng: &mut crate::sim::rng::SimRng,
-    fog: &mut FogState,
-    alliances: &mut HouseAlliances,
-    sounds: &mut FrameChannel<SimSoundEvent>,
-    projectiles: &ProjectileStore,
-    teams: &dyn TeamRoster,
-    houses: &mut Houses,
-    reveal_viewers: &mut RevealViewers,
-    map: &WorldMap,
-    dirty_cells: &mut DirtyCells,
-    power_states: &mut PowerStates,
-    triggers: &TriggerRuntime,
+    ctx: &mut AutoBaseBuildingContext<'_>,
     owner: InternedId,
     rules: &RuleSet,
     registry: Option<&crate::rules::overlay_types::OverlayTypeRegistry>,
     effects: &mut FrameEffects<'_>,
 ) -> bool {
-    let candidate = houses[&owner]
+    let candidate = ctx.houses[&owner]
         .base_projection()
         .buildings()
         .iter()
         .rev()
         .find_map(|&id| {
-            let (building, status) = substrate.entities.get_with_status(id)?;
+            let (building, status) = ctx.substrate.entities.get_with_status(id)?;
             (!status.in_limbo() && building.seldom.type_facts.build_const_eligible()).then_some(id)
         });
-    let Some(cell) = candidate.and_then(|id| raw_building_base_cell(&substrate.entities, id))
+    let Some(cell) = candidate.and_then(|id| raw_building_base_cell(&ctx.substrate.entities, id))
     else {
         return true;
     };
-    houses
+    ctx.houses
         .get_mut(&owner)
         .expect("retained owner")
         .set_base_center(cell);
     // 0x0050C2F0: Trigger 30 requests Paranoid for the computer before
     // re-reading the base plan, independently of [AI] Paranoid.
-    if session.rule_policy().permits_paranoid_reactions() && !houses[&owner].is_human() {
+    if ctx.session.rule_policy().permits_paranoid_reactions() && !ctx.houses[&owner].is_human() {
         computer_paranoid(
-            playfield_bounds,
-            playfield_size_height,
-            substrate,
-            interner,
-            terrain_objects,
-            session,
-            &*object_placement_scope,
-            fog,
-            alliances,
-            sounds,
-            projectiles,
-            teams,
-            houses,
-            reveal_viewers,
-            map,
-            dirty_cells,
-            power_states,
-            triggers,
+            ctx.playfield_bounds,
+            ctx.playfield_size_height,
+            ctx.substrate,
+            ctx.interner,
+            ctx.terrain_objects,
+            ctx.session,
+            &*ctx.object_placement_scope,
+            ctx.fog,
+            ctx.alliances,
+            ctx.sounds,
+            ctx.projectiles,
+            ctx.teams,
+            ctx.houses,
+            ctx.reveal_viewers,
+            ctx.map,
+            ctx.dirty_cells,
+            ctx.power_states,
+            ctx.triggers,
             rules,
             registry,
             effects,
@@ -658,9 +622,9 @@ fn initialize_house_base_from_build_const(
     }
     // 0x0050C2F5 rereads the plan after the diplomacy callbacks. Keep Recalc's
     // existing owner and its Scenario RNG, clearing A8E7AC only around it.
-    if houses[&owner].base_plan().nodes().is_empty() {
-        let house = &houses[&owner];
-        let Some(country) = house.country().map(|id| interner.resolve(id).to_owned()) else {
+    if ctx.houses[&owner].base_plan().nodes().is_empty() {
+        let house = &ctx.houses[&owner];
+        let Some(country) = house.country().map(|id| ctx.interner.resolve(id).to_owned()) else {
             return false;
         };
         let (side, difficulty, profile, commander, tech_level) = (
@@ -676,32 +640,32 @@ fn initialize_house_base_from_build_const(
             side,
             difficulty,
             profile,
-            session.game_options().super_weapons,
+            ctx.session.game_options().super_weapons,
         )
         .is_err()
         {
             return false;
         }
-        let suspended = object_placement_scope.suspend();
+        let suspended = ctx.object_placement_scope.suspend();
         {
-            let house = houses.get_mut(&owner).expect("retained owner");
+            let house = ctx.houses.get_mut(&owner).expect("retained owner");
             crate::sim::base_plan_generation::recalc_base_plan(
                 house.base_plan_mut(),
                 rules,
-                type_tech_levels,
+                ctx.type_tech_levels,
                 &country,
                 side,
                 difficulty,
                 profile,
                 commander,
                 tech_level,
-                session.game_options().super_weapons,
-                &mut *rng,
+                ctx.session.game_options().super_weapons,
+                &mut *ctx.rng,
             );
         }
-        object_placement_scope.resume(suspended);
+        ctx.object_placement_scope.resume(suspended);
     }
-    let house = houses.get_mut(&owner).expect("retained owner");
+    let house = ctx.houses.get_mut(&owner).expect("retained owner");
     house
         .base_plan_mut()
         .anchor_first_node(crate::sim::base_plan::pack_base_plan_cell(
