@@ -175,6 +175,7 @@ impl RulesPassProcessor {
                     slots.turret_count,
                     slots.weapon_count,
                     slots.multi_weapon,
+                    phobos_art_image_swap,
                 );
                 // Phobos `UnitTypeExt::LoadFromINIFile` reads the multi-turret
                 // ART fields at the end of the UnitType pass only.
@@ -1041,16 +1042,23 @@ impl RulesPassProcessor {
             .read_int("WeaponCount", slots.weapon_count)
             .min(crate::rules::object_type::WEAPON_COUNT_LIMIT);
         slots.clear_all_weapons = raw.read_bool("ClearAllWeapons", slots.clear_all_weapons);
-        slots.multi_weapon = crate::rules::phobos_switch::phobos_read(|| {
-            raw.read_phobos_bool("MultiWeapon", slots.multi_weapon)
-        });
-        slots.multi_weapon_select_count = crate::rules::phobos_switch::phobos_read(|| {
-            raw.read_phobos_nullable_int("MultiWeapon.SelectCount", slots.multi_weapon_select_count)
-        });
-        if let Some(indices) = crate::rules::phobos_switch::phobos_read(|| {
-            raw.read_phobos_int_list("MultiWeapon.IsSecondary")
-        }) {
-            slots.multi_weapon_is_secondary = indices;
+        // Final launch and INI switches also govern the weapon key layout.
+        if self.phobos_art_image_swap {
+            slots.multi_weapon = crate::rules::phobos_switch::phobos_read(|| {
+                raw.read_phobos_bool("MultiWeapon", slots.multi_weapon)
+            });
+            slots.multi_weapon_select_count = crate::rules::phobos_switch::phobos_read(|| {
+                raw.read_phobos_nullable_int("MultiWeapon.SelectCount", slots.multi_weapon_select_count)
+            });
+            if let Some(indices) = crate::rules::phobos_switch::phobos_read(|| {
+                raw.read_phobos_int_list("MultiWeapon.IsSecondary")
+            }) {
+                slots.multi_weapon_is_secondary = indices;
+            }
+        } else {
+            slots.multi_weapon = false;
+            slots.multi_weapon_select_count = None;
+            slots.multi_weapon_is_secondary.clear();
         }
         let uses_numbered = slots.uses_numbered_weapons();
         let mut read_slot = |processor: &mut Self, key: &str, capacity, primary: bool| {

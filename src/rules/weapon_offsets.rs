@@ -82,7 +82,7 @@ impl WeaponOffsets {
     /// A numbered slot beyond this pass's WeaponCount is left untouched;
     /// every reached elite geometry read defaults to the updated base.
     pub fn read_pass(&mut self, art: &IniSection, turret_count: i32, weapon_count: i32) {
-        self.read_pass_with_multi_weapon(art, turret_count, weapon_count, false);
+        self.read_pass_with_multi_weapon(art, turret_count, weapon_count, false, true);
     }
 
     /// Like [`Self::read_pass`], with Phobos `MultiWeapon=` selecting the
@@ -94,6 +94,7 @@ impl WeaponOffsets {
         turret_count: i32,
         weapon_count: i32,
         multi_weapon: bool,
+        allow_phobos: bool,
     ) {
         let uses_numbered = turret_count > 0 || (multi_weapon && weapon_count > 0);
         let numbered_count = if uses_numbered {
@@ -204,7 +205,9 @@ impl WeaponOffsets {
                 self.alternate_flh_apply_vehicle,
             )
         });
-        self.read_burst_flhs(art, uses_numbered, numbered_count);
+        if allow_phobos {
+            self.read_burst_flhs(art, uses_numbered, numbered_count);
+        }
     }
 
     /// Phobos `UnitTypeExt::LoadFromINIFile`, `Ext/UnitType/Body.cpp`:
@@ -521,7 +524,7 @@ fn parse_burst_flh_key(
     {
         return None;
     }
-    let burst_index: usize = burst_str.parse().ok()?;
+    let burst_index = usize::try_from(burst_str.parse::<i32>().ok()?).ok()?;
     let (elite, rest) = if prefix.len() > 5 && prefix[..5].eq_ignore_ascii_case("Elite") {
         (true, &prefix[5..])
     } else {
@@ -918,6 +921,23 @@ mod tests {
     }
 
     #[test]
+    fn phobos_off_preserves_primary_despite_numbered_weapons() {
+        let rules = IniFile::from_str(
+            "[General]\nPhobos=no\n[VehicleTypes]\n0=MW\n[WeaponTypes]\n0=W1\n1=W2\n\
+             [W1]\nDamage=10\n[W2]\nDamage=20\n\
+             [MW]\nPrimary=W1\nMultiWeapon=yes\nWeaponCount=2\nWeapon1=W2\n",
+        );
+        let art = IniFile::from_str("[MW]\nPrimaryFireFLH.Burst0=100,0,0\n");
+        let rules = RuleSet::from_ini_with_fixed_art_for_test(&rules, &art).unwrap();
+        let obj = rules.object("MW").unwrap();
+        assert!(!rules.phobos());
+        assert!(!obj.multi_weapon);
+        assert_eq!(obj.primary(), Some("W1"));
+        assert_eq!(obj.burst_flh(0, false, 0), None);
+        assert!(parse_burst_flh_key("Weapon1FLH.Burst4294967296", true, 2).is_none());
+    }
+
+    #[test]
     fn multi_weapon_without_turret_uses_numbered_weapon_and_burst_flh_layout() {
         let rules_ini = IniFile::from_str(
             "[VehicleTypes]\n0=MW\n1=PLAIN\n\
@@ -926,7 +946,7 @@ mod tests {
              [W2]\nDamage=20\n\
              [W3]\nDamage=30\n\
              [MW]\nImage=MWART\nTurretCount=0\nMultiWeapon=yes\nWeaponCount=3\n\
-             MultiWeapon.SelectCount=3\nMultiWeapon.IsSecondary=2,3\n\
+             MultiWeapon.SelectCount=3\nMultiWeapon.IsSecondary=1,2\n\
              Weapon1=W1\nWeapon2=W2\nWeapon3=W3\nEliteWeapon1=W3\n\
              [PLAIN]\nImage=PLAINART\nTurretCount=0\nPrimary=W1\nSecondary=W2\n",
         );
@@ -963,7 +983,7 @@ mod tests {
                 .2;
             assert!(mw_slots.multi_weapon());
             assert_eq!(mw_slots.multi_weapon_select_count(), 3);
-            assert_eq!(mw_slots.multi_weapon_is_secondary(), &[2, 3]);
+            assert_eq!(mw_slots.multi_weapon_is_secondary(), &[1, 2]);
             assert_eq!(mw_slots.base()[0].as_deref(), Some("W1"));
             assert_eq!(mw_slots.base()[1].as_deref(), Some("W2"));
             assert_eq!(mw_slots.base()[2].as_deref(), Some("W3"));

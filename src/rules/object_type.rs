@@ -2891,7 +2891,7 @@ pub struct ObjectType {
     /// leading weapon slot count evaluated by automatic weapon selection and
     /// multi-weapon guard range.
     pub multi_weapon_select_count: i32,
-    /// Phobos `MultiWeapon.IsSecondary=` (`ValueableVector<int>`): 1-based
+    /// Phobos `MultiWeapon.IsSecondary=` (`ValueableVector<int>`): zero-based
     /// weapon slot indices treated as secondary weapons.
     pub multi_weapon_is_secondary: Vec<i32>,
 

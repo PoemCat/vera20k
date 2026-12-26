@@ -31,7 +31,7 @@ fn multi_weapon_rules(select_count: i32, extra_mw: &str) -> RuleSet {
          [AAGUN]\nDamage=30\nRange=9\nROF=15\nSpeed=100\nProjectile=AIRP\nWarhead=AAWH\n\
          [MW]\nOwner=Americans\nImage=MWART\nStrength=500\nArmor=heavy\nSpeed=6\nSight=9\n\
          TurretCount=0\nMultiWeapon=yes\nWeaponCount=3\n\
-         MultiWeapon.SelectCount={select_count}\nMultiWeapon.IsSecondary=2\n\
+         MultiWeapon.SelectCount={select_count}\nMultiWeapon.IsSecondary=1\n\
          Weapon1=ATGUN\nWeapon2=AIGUN\nWeapon3=AAGUN\n{extra_mw}\
          [TANK]\nOwner=Russians\nStrength=500\nArmor=heavy\nSpeed=6\nSight=6\n\
          [INF]\nOwner=Russians\nStrength=125\nArmor=none\nSpeed=4\nSight=5\n\
@@ -123,7 +123,7 @@ fn multi_weapon_selects_across_three_slots_respecting_aa_verses_select_count_and
     );
 
     // With LandTargeting=2 over a land cell, selection is restricted to
-    // MultiWeapon.IsSecondary=2 (1-based 2 -> slot 1, AIGUN with AG=yes).
+    // MultiWeapon.IsSecondary=1 (slot 1, AIGUN with AG=yes).
     let rules_land = multi_weapon_rules(3, "LandTargeting=2\n");
     let (sim_land, mw_land) = spawn_arena(&rules_land);
     let entity_land = sim_land.entities().get(mw_land).unwrap();
@@ -146,7 +146,7 @@ fn multi_weapon_selects_across_three_slots_respecting_aa_verses_select_count_and
     .expect("LandTargeting=2 weapon");
     assert_eq!(
         slot_land, 1,
-        "LandTargeting=2 over land cell selects MultiWeapon.IsSecondary slot 1 (1-based 2)"
+        "LandTargeting=2 over land cell selects MultiWeapon.IsSecondary slot 1"
     );
 
     // With MultiWeapon.SelectCount=2, slot 2 is outside selection and jet falls back to slot 0.
@@ -183,6 +183,22 @@ fn multi_weapon_selects_across_three_slots_respecting_aa_verses_select_count_and
         slot2, 0,
         "SelectCount=2 excludes slot 2 so airborne target falls back to slot 0"
     );
+}
+
+#[test]
+fn guard_admits_aircraft_only_when_the_aa_slot_is_selectable() {
+    use super::combat_weapon::{get_weapon, passive_scan_class_bits};
+    for count in [2, 3] {
+        let rules = multi_weapon_rules(count, "");
+        let (sim, mw) = spawn_arena(&rules);
+        let entity = sim.entities().get(mw).unwrap();
+        let obj = rules.object("MW").unwrap();
+        let facts = attacker_facts(entity, sim.entities().mission(mw).unwrap(), obj);
+        let mask = passive_scan_class_bits(&rules, obj, facts, |slot| {
+            get_weapon(entity, obj, slot, sim.entities(), &rules, &sim.interner)
+        });
+        assert_eq!(mask & 4 != 0, count == 3);
+    }
 }
 
 #[test]

@@ -1047,7 +1047,7 @@ pub struct WeaponSlots {
     /// and multi-weapon guard range. `None` means omitted (resolves to `2`).
     #[serde(default)]
     pub(super) multi_weapon_select_count: Option<i32>,
-    /// Phobos `MultiWeapon.IsSecondary=` (`ValueableVector<int>`): 1-based
+    /// Phobos `MultiWeapon.IsSecondary=` (`ValueableVector<int>`): zero-based
     /// weapon slot indices treated as secondary weapons during selection.
     #[serde(default)]
     pub(super) multi_weapon_is_secondary: Vec<i32>,

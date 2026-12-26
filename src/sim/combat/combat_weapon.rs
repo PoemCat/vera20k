@@ -164,6 +164,7 @@ impl TechnoKind {
 /// read from the attacker's `ObjectType` separately.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AttackerFacts {
+    pub owner: InternedId,
     pub kind: TechnoKind,
     pub veterancy: u16,
     /// `TechnoClass+0x138 CurrentWeaponNumber` — the gunner slot. Constructor
@@ -219,6 +220,34 @@ pub enum TargetFlight<'a> {
 }
 
 impl TargetFlight<'_> {
+    fn admits_house(
+        self,
+        flags: crate::rules::phobos_shields::AffectedHouse,
+        owner: InternedId,
+        allied: bool,
+    ) -> bool {
+        use crate::rules::phobos_shields::AffectedHouse;
+        if flags == AffectedHouse::ALL {
+            return true;
+        }
+        match self {
+            Self::Live { entity, rules, interner, .. }
+            | Self::InQuery { entity, rules, interner, .. } => {
+                if entity.owner() == owner {
+                    return flags.contains(AffectedHouse::OWNER);
+                }
+                if flags.contains(AffectedHouse::NEUTRAL)
+                    && rules.country_multiplay_passive(interner.resolve(entity.owner()))
+                {
+                    return true;
+                }
+            }
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Supplied { .. } => {}
+        }
+        flags.contains(if allied { AffectedHouse::ALLIES } else { AffectedHouse::ENEMIES })
+    }
+
     fn high(self) -> bool {
         match self {
             Self::Live {
@@ -892,7 +921,9 @@ pub fn passive_scan_class_bits<'r>(
     get_weapon: impl Fn(i32) -> Option<&'r WeaponType>,
 ) -> u32 {
     let slot_bits = |index| get_weapon(index).map_or(0, |weapon| weapon_class_bits(rules, weapon));
-    if attacker.kind == TechnoKind::Unit && obj.turret_count > 0 && !obj.is_gattling {
+    if obj.uses_multi_weapon(rules.phobos()) {
+        (0..obj.multi_weapon_select_count() as i32).fold(0, |bits, i| bits | slot_bits(i))
+    } else if attacker.kind == TechnoKind::Unit && obj.turret_count > 0 && !obj.is_gattling {
         slot_bits(attacker.current_weapon_number)
     } else {
         let crew_air = attacker.is_occupied_building
@@ -1158,6 +1189,7 @@ fn select_multi_weapon<'r>(
         if let TargetFacts::Techno {
             obj: target_obj,
             kind,
+            flight,
             is_ally,
             ..
         } = target
@@ -1189,13 +1221,7 @@ fn select_multi_weapon<'r>(
                 if weapon.weapon_targeting().can_target.bits() & target_kind.bits() == 0 {
                     continue;
                 }
-                let house_mask = if *is_ally {
-                    crate::rules::phobos_shields::AffectedHouse::OWNER.bits()
-                        | crate::rules::phobos_shields::AffectedHouse::ALLIES.bits()
-                } else {
-                    crate::rules::phobos_shields::AffectedHouse::ENEMIES.bits()
-                };
-                if weapon.can_target_houses().bits() & house_mask == 0 {
+                if !flight.admits_house(weapon.can_target_houses(), attacker.owner, *is_ally) {
                     continue;
                 }
             }
@@ -1616,6 +1642,7 @@ pub fn attacker_facts_with_effective_mission(
     };
     let has_attachments = entity.has_attachments();
     AttackerFacts {
+        owner: entity.owner(),
         kind,
         veterancy: entity.veterancy.rank(),
         current_weapon_number: entity.current_weapon_number(),
@@ -2445,8 +2472,39 @@ mod tests {
     use super::*;
     use crate::rules::ini_parser::IniFile;
 
+    #[test]
+    fn multi_weapon_house_masks_distinguish_owner_ally_enemy_and_neutral() {
+        use crate::rules::phobos_shields::AffectedHouse as H;
+        let rules = RuleSet::from_ini(&IniFile::from_str(
+            "[Countries]\n0=Americans\n1=Neutral\n[Neutral]\nMultiplayPassive=yes\n",
+        )).unwrap();
+        let mut interner = StringInterner::default();
+        let owner = interner.intern("Americans");
+        let passive = interner.intern("Neutral");
+        let mut unit = GameEntity::test_default(1, "MTNK", "Americans", 5, 5);
+        let flight = |entity| TargetFlight::Live {
+            entity,
+            status: Default::default(),
+            terrain: None,
+            rules: &rules,
+            interner: &interner,
+        };
+        unit.set_owner_for_test(owner);
+        let target = flight(&unit);
+        assert!(target.admits_house(H::OWNER, owner, true));
+        assert!(!target.admits_house(H::ALLIES, owner, true));
+        assert!(target.admits_house(H::ALLIES, passive, true));
+        assert!(!target.admits_house(H::OWNER, passive, true));
+        assert!(target.admits_house(H::ENEMIES, passive, false));
+        assert!(!target.admits_house(H::NEUTRAL, passive, false));
+        let mut neutral = GameEntity::test_default(2, "MTNK", "Neutral", 6, 5);
+        neutral.set_owner_for_test(passive);
+        assert!(flight(&neutral).admits_house(H::NEUTRAL, owner, false));
+    }
+
     fn facts(kind: TechnoKind) -> AttackerFacts {
         AttackerFacts {
+            owner: InternedId::from_index(0),
             kind,
             veterancy: 0,
             current_weapon_number: 0,

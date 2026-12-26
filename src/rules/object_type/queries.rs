@@ -376,14 +376,10 @@ impl ObjectType {
             .min(count_limit)
     }
 
-    /// Whether 0-based `weapon_index` is listed in `MultiWeapon.IsSecondary=`
-    /// (which stores 1-based weapon slot numbers).
+    /// The secondary list uses zero-based indices even though weapon keys start at one.
     #[inline]
     pub fn multi_weapon_is_secondary(&self, weapon_index: i32) -> bool {
-        let Some(one_based) = weapon_index.checked_add(1) else {
-            return false;
-        };
-        self.multi_weapon_is_secondary.contains(&one_based)
+        weapon_index >= 0 && self.multi_weapon_is_secondary.contains(&weapon_index)
     }
 
     /// Phobos `ParseBurstFLHs`: authored per-burst FLH override for
